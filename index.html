@@ -61,7 +61,7 @@
   .card .ico { font-size: 30px; line-height: 1; }
   .bg-wrap { display: grid; place-items: center; padding: 10px; border-radius: 8px; margin: 8px 0;
     background: repeating-conic-gradient(#3a3d46 0 25%, #2a2c33 0 50%) 0 0 / 20px 20px; }
-  .bg-preview { max-width: 100%; max-height: 55vh; cursor: crosshair; }
+  .bg-preview { max-width: 100%; max-height: calc(55vh / var(--z, 1)); cursor: crosshair; }
   .compose button { flex: 1; }
   #hud { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 4px;
     background: #15171ee6; border: 1px solid var(--line); border-radius: 10px; padding: 5px 8px; box-shadow: 0 6px 24px #0008;
@@ -76,8 +76,8 @@
 
   /* ---------- celular e tela estreita ---------- */
   @media (max-width: 820px) {
-    html, body { height: 100dvh; }
-    body { grid-template: auto minmax(0, 48dvh) auto minmax(0, 1fr) auto / minmax(0, 1fr); font-size: 14px; }
+    html, body { height: calc(100dvh / var(--z, 1)); }
+    body { grid-template: auto minmax(0, calc(48dvh / var(--z, 1))) auto minmax(0, 1fr) auto / minmax(0, 1fr); font-size: 14px; }
     header { grid-column: 1; grid-row: 1; overflow-x: auto; padding: 6px 8px; gap: 6px; scrollbar-width: none; }
     header::-webkit-scrollbar { display: none; }
     header h1 { font-size: 13px; white-space: nowrap; margin-right: 2px; }
@@ -103,11 +103,31 @@
     #hud .hud-label, #hud .hud-sep { display: none; }
     #hud .hud-name { max-width: 84px; overflow: hidden; text-overflow: ellipsis; padding: 0 3px; font-size: 11px; }
     #hud button { padding: 6px 7px; min-width: 28px; }
-    .sheet { padding: 12px; max-height: 92dvh; }
+    .sheet { padding: 12px; max-height: calc(92dvh / var(--z, 1)); }
     .cards { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
     .modal { padding: 8px; }
   }
 </style>
+<script>
+  // Celular com o navegador em modo "Para computador": a página recebe ~980 px de largura e o layout de
+  // celular não entra. Aqui ele é forçado, ampliado para o tamanho normal de um celular em pé.
+  (() => {
+    const rule = [...document.styleSheets[0].cssRules].find((r) => r.media && r.media.mediaText.includes('820px'));
+    if (!rule) return;
+    const normal = rule.media.mediaText, root = document.documentElement;
+    const fit = () => {
+      const w = screen.width, h = screen.height;
+      const phoneUpright = matchMedia('(pointer: coarse)').matches && w / h < 0.62;
+      const force = phoneUpright && innerWidth > 820;
+      const z = force ? innerWidth / (w < 600 ? w : 412) : 1;
+      rule.media.mediaText = force ? 'all' : normal;
+      root.style.zoom = force ? z : '';
+      root.style.setProperty('--z', z);
+    };
+    fit();
+    addEventListener('resize', fit);
+  })();
+</script>
 </head>
 <body data-tab="layers">
 <header>
