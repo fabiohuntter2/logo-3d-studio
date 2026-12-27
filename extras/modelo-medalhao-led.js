@@ -50,9 +50,10 @@
     ];
   }
 
-  // Mede a parte visível da imagem para centralizar e ajustar o tamanho sozinho.
+  // Recorta a imagem em volta da parte visível, com a logo exatamente no meio, e calcula o tamanho.
+  // O centro precisa estar na própria imagem: o verso é a frente girada, então um deslocamento sairia dobrado lá.
   // Usa as mesmas regras do app: transparência; se não houver, diferença para a cor do canto.
-  function measure(img) {
+  function centerLogo(img, src) {
     const k = Math.min(1, 400 / Math.max(img.naturalWidth, img.naturalHeight));
     const w = Math.max(2, Math.round(img.naturalWidth * k)), h = Math.max(2, Math.round(img.naturalHeight * k));
     const ctx = Object.assign(document.createElement('canvas'), { width: w, height: h }).getContext('2d', { willReadFrequently: true });
@@ -70,12 +71,20 @@
       pts.push(x, y);
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
     }
-    if (!pts.length) return { scale: SAFE_RADIUS, x: 0, y: 0, opaque };
-    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, unit = 2 / Math.max(w, h);
+    if (!pts.length) return { img, src, scale: SAFE_RADIUS, opaque };
+    const cx = (x0 + x1 + 1) / 2, cy = (y0 + y1 + 1) / 2;
     let r = 0;
-    for (let i = 0; i < pts.length; i += 2) r = Math.max(r, Math.hypot(pts[i] - cx, pts[i + 1] - cy));
-    const scale = +Math.min(4, SAFE_RADIUS / Math.max(r * unit, 0.05)).toFixed(3);
-    return { scale, opaque, x: +(-(cx - w / 2) * unit * scale).toFixed(3), y: +((cy - h / 2) * unit * scale).toFixed(3) };
+    for (let i = 0; i < pts.length; i += 2) r = Math.max(r, Math.hypot(pts[i] + 0.5 - cx, pts[i + 1] + 0.5 - cy));
+    const margin = 0.03 * Math.max(x1 - x0, y1 - y0) + 2;
+    const cw = x1 - x0 + 1 + 2 * margin, ch = y1 - y0 + 1 + 2 * margin; // tamanho do recorte, na medida reduzida
+    const q = Math.min(1 / k, 2000 / Math.max(cw, ch));                  // volta à resolução original (até 2000 px)
+    const out = Object.assign(document.createElement('canvas'), { width: Math.round(cw * q), height: Math.round(ch * q) });
+    const o = out.getContext('2d');
+    if (opaque) { o.fillStyle = `rgb(${d[0]},${d[1]},${d[2]})`; o.fillRect(0, 0, out.width, out.height); }
+    o.drawImage(img, out.width / 2 - cx * q, out.height / 2 - cy * q, w * q, h * q);
+    const scale = +Math.min(4, SAFE_RADIUS / Math.max(r * 2 / Math.max(cw, ch), 0.05)).toFixed(3);
+    const cut = out.toDataURL('image/png');
+    return loadImage(cut).then((i) => ({ img: i, src: cut, scale, opaque }));
   }
 
   // Remove pela própria lista de camadas do app, para ele limpar tudo do jeito dele.
@@ -93,11 +102,11 @@
 
   async function placeLogo(file, placeholderId) {
     try {
-      const src = await readFile(file), img = await loadImage(src), m = measure(img);
+      const src = await readFile(file), m = await centerLogo(await loadImage(src), src);
       app.addLayer({
-        ...logoBase(m.scale), name: file.name.replace(/\.[^.]+$/, ''), x: m.x, y: m.y,
+        ...logoBase(m.scale), name: file.name.replace(/\.[^.]+$/, ''),
         faceMetal: 0.25, faceRough: 0.3, faceClearcoat: 1,
-      }, img, src);
+      }, m.img, m.src);
       const logo = app.layers[app.layers.length - 1];
       removeLayer(placeholderId);
       app.select(logo);
